@@ -1,0 +1,10 @@
+/.review-build/
+/debug.log
+/Java/out/
+__pycache__/
+*.pyc
+/archive/
+/sources/before-editing/
+/deliverables/*.docx
+/deliverables/*.pdf
+
