@@ -42,18 +42,17 @@
     </bpmn:userTask>
     <bpmn:sendTask id="Notify" name="Уведомить&#10;о готовности к выдаче" messageRef="Ready">
       <bpmn:incoming>Flow_Store_Notify</bpmn:incoming>
-      <bpmn:outgoing>Flow_Notify_Wait</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Notify_MergeWait</bpmn:outgoing>
     </bpmn:sendTask>
     <bpmn:eventBasedGateway id="Wait" name="Ожидание выдачи">
-      <bpmn:incoming>Flow_Notify_Wait</bpmn:incoming>
-      <bpmn:incoming>Flow_Refuse_Wait</bpmn:incoming>
+      <bpmn:incoming>Flow_MergeWait_Wait</bpmn:incoming>
       <bpmn:outgoing>Flow_Wait_Deadline</bpmn:outgoing>
       <bpmn:outgoing>Flow_Wait_Code</bpmn:outgoing>
     </bpmn:eventBasedGateway>
     <bpmn:intermediateCatchEvent id="Deadline" name="Срок хранения истёк">
       <bpmn:documentation>Абсолютное время окончания срока хранения отправления.</bpmn:documentation>
       <bpmn:incoming>Flow_Wait_Deadline</bpmn:incoming>
-      <bpmn:outgoing>Flow_Deadline_PrepareReturn</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Deadline_MergeReturn</bpmn:outgoing>
       <bpmn:timerEventDefinition id="Event_Deadline">
         <bpmn:timeDate>storageDeadline</bpmn:timeDate>
       </bpmn:timerEventDefinition>
@@ -64,7 +63,7 @@
       <bpmn:messageEventDefinition id="Event_Code" messageRef="PickupCode"/>
     </bpmn:intermediateCatchEvent>
     <bpmn:userTask id="PrepareReturn" name="Подготовить&#10;к возврату">
-      <bpmn:incoming>Flow_Deadline_PrepareReturn</bpmn:incoming>
+      <bpmn:incoming>Flow_MergeReturn_PrepareReturn</bpmn:incoming>
       <bpmn:outgoing>Flow_PrepareReturn_HandoverCarrier</bpmn:outgoing>
     </bpmn:userTask>
     <bpmn:manualTask id="HandoverCarrier" name="Передать перевозчику">
@@ -89,7 +88,7 @@
     </bpmn:exclusiveGateway>
     <bpmn:userTask id="Refuse" name="Сообщить&#10;об отказе в выдаче">
       <bpmn:incoming>Flow_CanIssue_Refuse</bpmn:incoming>
-      <bpmn:outgoing>Flow_Refuse_Wait</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Refuse_Expired</bpmn:outgoing>
     </bpmn:userTask>
     <bpmn:userTask id="RecordIssue" name="Записать выдачу&#10;в журнал">
       <bpmn:incoming>Flow_CanIssue_RecordIssue</bpmn:incoming>
@@ -109,31 +108,50 @@
     <bpmn:sequenceFlow id="Flow_Acceptable_Accept" sourceRef="Acceptable" targetRef="Accept" name="Да"/>
     <bpmn:sequenceFlow id="Flow_Accept_Store" sourceRef="Accept" targetRef="Store"/>
     <bpmn:sequenceFlow id="Flow_Store_Notify" sourceRef="Store" targetRef="Notify"/>
-    <bpmn:sequenceFlow id="Flow_Notify_Wait" sourceRef="Notify" targetRef="Wait"/>
     <bpmn:sequenceFlow id="Flow_Wait_Deadline" sourceRef="Wait" targetRef="Deadline"/>
     <bpmn:sequenceFlow id="Flow_Wait_Code" sourceRef="Wait" targetRef="Code"/>
-    <bpmn:sequenceFlow id="Flow_Deadline_PrepareReturn" sourceRef="Deadline" targetRef="PrepareReturn"/>
     <bpmn:sequenceFlow id="Flow_PrepareReturn_HandoverCarrier" sourceRef="PrepareReturn" targetRef="HandoverCarrier"/>
     <bpmn:sequenceFlow id="Flow_HandoverCarrier_RecordReturn" sourceRef="HandoverCarrier" targetRef="RecordReturn"/>
     <bpmn:sequenceFlow id="Flow_RecordReturn_Returned" sourceRef="RecordReturn" targetRef="Returned"/>
     <bpmn:sequenceFlow id="Flow_Code_Validate" sourceRef="Code" targetRef="Validate"/>
     <bpmn:sequenceFlow id="Flow_Validate_CanIssue" sourceRef="Validate" targetRef="CanIssue"/>
     <bpmn:sequenceFlow id="Flow_CanIssue_Refuse" sourceRef="CanIssue" targetRef="Refuse" name="Нет"/>
-    <bpmn:sequenceFlow id="Flow_Refuse_Wait" sourceRef="Refuse" targetRef="Wait"/>
     <bpmn:sequenceFlow id="Flow_CanIssue_RecordIssue" sourceRef="CanIssue" targetRef="RecordIssue" name="Да"/>
     <bpmn:sequenceFlow id="Flow_RecordIssue_HandoverCustomer" sourceRef="RecordIssue" targetRef="HandoverCustomer"/>
     <bpmn:sequenceFlow id="Flow_HandoverCustomer_Issued" sourceRef="HandoverCustomer" targetRef="Issued"/>
+    <bpmn:exclusiveGateway id="MergeWait">
+      <bpmn:incoming>Flow_Expired_MergeWait</bpmn:incoming>
+      <bpmn:incoming>Flow_Notify_MergeWait</bpmn:incoming>
+      <bpmn:outgoing>Flow_MergeWait_Wait</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:exclusiveGateway id="Expired" name="Срок хранения истёк?">
+      <bpmn:incoming>Flow_Refuse_Expired</bpmn:incoming>
+      <bpmn:outgoing>Flow_Expired_MergeReturn</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Expired_MergeWait</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:exclusiveGateway id="MergeReturn">
+      <bpmn:incoming>Flow_Expired_MergeReturn</bpmn:incoming>
+      <bpmn:incoming>Flow_Deadline_MergeReturn</bpmn:incoming>
+      <bpmn:outgoing>Flow_MergeReturn_PrepareReturn</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="Flow_Notify_MergeWait" sourceRef="Notify" targetRef="MergeWait"/>
+    <bpmn:sequenceFlow id="Flow_MergeWait_Wait" sourceRef="MergeWait" targetRef="Wait"/>
+    <bpmn:sequenceFlow id="Flow_Deadline_MergeReturn" sourceRef="Deadline" targetRef="MergeReturn"/>
+    <bpmn:sequenceFlow id="Flow_MergeReturn_PrepareReturn" sourceRef="MergeReturn" targetRef="PrepareReturn"/>
+    <bpmn:sequenceFlow id="Flow_Refuse_Expired" sourceRef="Refuse" targetRef="Expired"/>
+    <bpmn:sequenceFlow id="Flow_Expired_MergeReturn" sourceRef="Expired" targetRef="MergeReturn" name="Да"/>
+    <bpmn:sequenceFlow id="Flow_Expired_MergeWait" sourceRef="Expired" targetRef="MergeWait" name="Нет"/>
   </bpmn:process>
   <bpmndi:BPMNDiagram id="Diagram_Pvz" name="Работа пункта выдачи заказов">
     <bpmndi:BPMNPlane id="Plane_Pvz" bpmnElement="Collaboration_Pvz">
       <bpmndi:BPMNShape id="Shape_Carrier" bpmnElement="Carrier" isHorizontal="false">
-        <dc:Bounds x="86" y="16" width="62" height="1091"/>
+        <dc:Bounds x="86" y="16" width="62" height="1251"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_Pvz" bpmnElement="Pvz" isHorizontal="false">
-        <dc:Bounds x="164" y="16" width="578" height="1091"/>
+        <dc:Bounds x="164" y="16" width="578" height="1251"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_Customer" bpmnElement="Customer" isHorizontal="false">
-        <dc:Bounds x="758" y="16" width="62" height="1091"/>
+        <dc:Bounds x="758" y="16" width="62" height="1251"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_Start" bpmnElement="Start">
         <dc:Bounds x="352" y="78" width="36" height="36"/>
@@ -169,60 +187,60 @@
         <dc:Bounds x="296" y="446" width="148" height="56"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_Wait" bpmnElement="Wait">
-        <dc:Bounds x="345" y="534" width="50" height="50"/>
+        <dc:Bounds x="345" y="614" width="50" height="50"/>
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="394" y="513" width="133" height="22"/>
+          <dc:Bounds x="221" y="593" width="133" height="22"/>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_Deadline" bpmnElement="Deadline">
-        <dc:Bounds x="238" y="633" width="36" height="36"/>
+        <dc:Bounds x="238" y="713" width="36" height="36"/>
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="276" y="632" width="105" height="40"/>
+          <dc:Bounds x="276" y="712" width="105" height="40"/>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_Code" bpmnElement="Code">
-        <dc:Bounds x="569" y="633" width="36" height="36"/>
+        <dc:Bounds x="569" y="713" width="36" height="36"/>
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="454" y="630" width="112" height="42"/>
+          <dc:Bounds x="454" y="710" width="112" height="42"/>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_PrepareReturn" bpmnElement="PrepareReturn">
-        <dc:Bounds x="186" y="698" width="140" height="56"/>
+        <dc:Bounds x="186" y="858" width="140" height="56"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_HandoverCarrier" bpmnElement="HandoverCarrier">
-        <dc:Bounds x="186" y="774" width="140" height="56"/>
+        <dc:Bounds x="186" y="934" width="140" height="56"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_RecordReturn" bpmnElement="RecordReturn">
-        <dc:Bounds x="186" y="850" width="140" height="56"/>
+        <dc:Bounds x="186" y="1010" width="140" height="56"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_Returned" bpmnElement="Returned">
-        <dc:Bounds x="238" y="942" width="36" height="36"/>
+        <dc:Bounds x="238" y="1102" width="36" height="36"/>
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="189" y="988" width="134" height="42"/>
+          <dc:Bounds x="189" y="1148" width="134" height="42"/>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_Validate" bpmnElement="Validate">
-        <dc:Bounds x="513" y="698" width="148" height="56"/>
+        <dc:Bounds x="513" y="778" width="148" height="56"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_CanIssue" bpmnElement="CanIssue" isMarkerVisible="true">
-        <dc:Bounds x="562" y="777" width="50" height="50"/>
+        <dc:Bounds x="562" y="857" width="50" height="50"/>
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="622" y="783" width="105" height="44"/>
+          <dc:Bounds x="622" y="863" width="105" height="44"/>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_Refuse" bpmnElement="Refuse">
-        <dc:Bounds x="347" y="774" width="148" height="56"/>
+        <dc:Bounds x="347" y="854" width="148" height="56"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_RecordIssue" bpmnElement="RecordIssue">
-        <dc:Bounds x="513" y="850" width="148" height="56"/>
+        <dc:Bounds x="513" y="930" width="148" height="56"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_HandoverCustomer" bpmnElement="HandoverCustomer">
-        <dc:Bounds x="513" y="926" width="148" height="56"/>
+        <dc:Bounds x="513" y="1006" width="148" height="56"/>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_Issued" bpmnElement="Issued">
-        <dc:Bounds x="569" y="1015" width="36" height="36"/>
+        <dc:Bounds x="569" y="1095" width="36" height="36"/>
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="521" y="1059" width="132" height="40"/>
+          <dc:Bounds x="521" y="1139" width="132" height="40"/>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Edge_Flow_Start_Inspect" bpmnElement="Flow_Start_Inspect">
@@ -259,71 +277,57 @@
         <di:waypoint x="370" y="431"/>
         <di:waypoint x="370" y="446"/>
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Edge_Flow_Notify_Wait" bpmnElement="Flow_Notify_Wait">
-        <di:waypoint x="370" y="502"/>
-        <di:waypoint x="370" y="534"/>
-      </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Flow_Wait_Deadline" bpmnElement="Flow_Wait_Deadline">
-        <di:waypoint x="345" y="559"/>
-        <di:waypoint x="256" y="559"/>
-        <di:waypoint x="256" y="633"/>
+        <di:waypoint x="345" y="639"/>
+        <di:waypoint x="256" y="639"/>
+        <di:waypoint x="256" y="713"/>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Flow_Wait_Code" bpmnElement="Flow_Wait_Code">
-        <di:waypoint x="395" y="559"/>
-        <di:waypoint x="587" y="559"/>
-        <di:waypoint x="587" y="633"/>
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Edge_Flow_Deadline_PrepareReturn" bpmnElement="Flow_Deadline_PrepareReturn">
-        <di:waypoint x="256" y="669"/>
-        <di:waypoint x="256" y="698"/>
+        <di:waypoint x="395" y="639"/>
+        <di:waypoint x="587" y="639"/>
+        <di:waypoint x="587" y="713"/>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Flow_PrepareReturn_HandoverCarrier" bpmnElement="Flow_PrepareReturn_HandoverCarrier">
-        <di:waypoint x="256" y="754"/>
-        <di:waypoint x="256" y="774"/>
+        <di:waypoint x="256" y="914"/>
+        <di:waypoint x="256" y="934"/>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Flow_HandoverCarrier_RecordReturn" bpmnElement="Flow_HandoverCarrier_RecordReturn">
-        <di:waypoint x="256" y="830"/>
-        <di:waypoint x="256" y="850"/>
+        <di:waypoint x="256" y="990"/>
+        <di:waypoint x="256" y="1010"/>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Flow_RecordReturn_Returned" bpmnElement="Flow_RecordReturn_Returned">
-        <di:waypoint x="256" y="906"/>
-        <di:waypoint x="256" y="942"/>
+        <di:waypoint x="256" y="1066"/>
+        <di:waypoint x="256" y="1102"/>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Flow_Code_Validate" bpmnElement="Flow_Code_Validate">
-        <di:waypoint x="587" y="669"/>
-        <di:waypoint x="587" y="698"/>
+        <di:waypoint x="587" y="749"/>
+        <di:waypoint x="587" y="778"/>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Flow_Validate_CanIssue" bpmnElement="Flow_Validate_CanIssue">
-        <di:waypoint x="587" y="754"/>
-        <di:waypoint x="587" y="777"/>
+        <di:waypoint x="587" y="834"/>
+        <di:waypoint x="587" y="857"/>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Flow_CanIssue_Refuse" bpmnElement="Flow_CanIssue_Refuse">
-        <di:waypoint x="562" y="802"/>
-        <di:waypoint x="495" y="802"/>
+        <di:waypoint x="562" y="882"/>
+        <di:waypoint x="495" y="882"/>
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="505" y="778" width="38" height="19"/>
+          <dc:Bounds x="505" y="858" width="38" height="19"/>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Edge_Flow_Refuse_Wait" bpmnElement="Flow_Refuse_Wait">
-        <di:waypoint x="421" y="774"/>
-        <di:waypoint x="421" y="604"/>
-        <di:waypoint x="370" y="604"/>
-        <di:waypoint x="370" y="584"/>
-      </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Flow_CanIssue_RecordIssue" bpmnElement="Flow_CanIssue_RecordIssue">
-        <di:waypoint x="587" y="827"/>
-        <di:waypoint x="587" y="850"/>
+        <di:waypoint x="587" y="907"/>
+        <di:waypoint x="587" y="930"/>
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="596" y="830" width="34" height="19"/>
+          <dc:Bounds x="596" y="910" width="34" height="19"/>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Flow_RecordIssue_HandoverCustomer" bpmnElement="Flow_RecordIssue_HandoverCustomer">
-        <di:waypoint x="587" y="906"/>
-        <di:waypoint x="587" y="926"/>
+        <di:waypoint x="587" y="986"/>
+        <di:waypoint x="587" y="1006"/>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Flow_HandoverCustomer_Issued" bpmnElement="Flow_HandoverCustomer_Issued">
-        <di:waypoint x="587" y="982"/>
-        <di:waypoint x="587" y="1015"/>
+        <di:waypoint x="587" y="1062"/>
+        <di:waypoint x="587" y="1095"/>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Message_Delivery" bpmnElement="Message_Delivery">
         <di:waypoint x="148" y="96"/>
@@ -340,10 +344,57 @@
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_Message_PickupCode" bpmnElement="Message_PickupCode">
-        <di:waypoint x="758" y="651"/>
-        <di:waypoint x="605" y="651"/>
+        <di:waypoint x="758" y="731"/>
+        <di:waypoint x="605" y="731"/>
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="618" y="627" width="124" height="20"/>
+          <dc:Bounds x="618" y="707" width="124" height="20"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Shape_MergeWait" bpmnElement="MergeWait" isMarkerVisible="true">
+        <dc:Bounds x="345" y="534" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Expired" bpmnElement="Expired" isMarkerVisible="true">
+        <dc:Bounds x="396" y="781" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="290" y="744" width="105" height="42"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_MergeReturn" bpmnElement="MergeReturn" isMarkerVisible="true">
+        <dc:Bounds x="231" y="781" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_Notify_MergeWait" bpmnElement="Flow_Notify_MergeWait">
+        <di:waypoint x="370" y="502"/>
+        <di:waypoint x="370" y="534"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_MergeWait_Wait" bpmnElement="Flow_MergeWait_Wait">
+        <di:waypoint x="370" y="584"/>
+        <di:waypoint x="370" y="614"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Deadline_MergeReturn" bpmnElement="Flow_Deadline_MergeReturn">
+        <di:waypoint x="256" y="749"/>
+        <di:waypoint x="256" y="781"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_MergeReturn_PrepareReturn" bpmnElement="Flow_MergeReturn_PrepareReturn">
+        <di:waypoint x="256" y="831"/>
+        <di:waypoint x="256" y="858"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Refuse_Expired" bpmnElement="Flow_Refuse_Expired">
+        <di:waypoint x="421" y="854"/>
+        <di:waypoint x="421" y="831"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Expired_MergeReturn" bpmnElement="Flow_Expired_MergeReturn">
+        <di:waypoint x="396" y="806"/>
+        <di:waypoint x="281" y="806"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="328" y="808" width="30" height="18"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Expired_MergeWait" bpmnElement="Flow_Expired_MergeWait">
+        <di:waypoint x="421" y="781"/>
+        <di:waypoint x="421" y="559"/>
+        <di:waypoint x="395" y="559"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="425" y="748" width="30" height="18"/>
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>

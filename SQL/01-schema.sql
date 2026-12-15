@@ -109,23 +109,29 @@ AS $$
 $$;
 
 CREATE FUNCTION pvz.confirm_issue(
-    p_number text, p_code text, p_at timestamptz DEFAULT clock_timestamp()
+    p_number text, p_code text, p_at timestamptz DEFAULT NULL
 )
 RETURNS boolean
-LANGUAGE sql
+LANGUAGE plpgsql
 AS $$
-    WITH changed AS (
-        UPDATE pvz.shipment
-        SET status = 'issued', cell_code = NULL
-        WHERE shipment_number = p_number AND status = 'waiting'
-          AND pickup_code = p_code AND storage_deadline > p_at
-        RETURNING shipment_number, status
-    ), logged AS (
-        INSERT INTO pvz.shipment_operation (shipment_number, kind, occurred_at, status_after)
-        SELECT shipment_number, 'issue', p_at, status FROM changed
-        RETURNING operation_id
-    )
-    SELECT EXISTS (SELECT 1 FROM logged);
+DECLARE
+    checked_at timestamptz;
+BEGIN
+    PERFORM 1 FROM pvz.shipment
+    WHERE shipment_number = p_number AND status = 'waiting'
+      AND pickup_code = p_code FOR UPDATE;
+    IF NOT FOUND THEN RETURN false; END IF;
+
+    checked_at := coalesce(p_at, clock_timestamp());
+    UPDATE pvz.shipment SET status = 'issued', cell_code = NULL
+    WHERE shipment_number = p_number AND storage_deadline > checked_at;
+    IF NOT FOUND THEN RETURN false; END IF;
+
+    INSERT INTO pvz.shipment_operation
+        (shipment_number, kind, occurred_at, status_after)
+    VALUES (p_number, 'issue', checked_at, 'issued');
+    RETURN true;
+END;
 $$;
 
 CREATE FUNCTION pvz.list_expired_shipments(p_at timestamptz DEFAULT clock_timestamp())

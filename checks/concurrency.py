@@ -67,6 +67,68 @@ def verify(args, env, first, second):
             print(f"Could not clean up test shipment {item}.", file=sys.stderr)
 
 
+def verify_deadline(args, env):
+    """DB-08: a lock holder does not change the shipment."""
+    item = "test-" + uuid4().hex
+
+    def query(sql):
+        return run_query(args, env, sql)
+
+    try:
+        if query(f"SELECT pvz.register_receipt('{item}')") != "t":
+            raise AssertionError("Receipt failed")
+        if query(f"SELECT pvz.place_in_cell('{item}', 'A-01', '{item}', "
+                 "clock_timestamp() + interval '5 seconds')") != "t":
+            raise AssertionError("Placement failed")
+        with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              env=env, **PSQL_IO) as holder:
+            try:
+                holder.stdin.write(f"BEGIN; SELECT 1 FROM pvz.shipment "
+                                   f"WHERE shipment_number='{item}' FOR UPDATE;\n")
+                holder.stdin.flush()
+                if holder.stdout.readline().strip() != "1":
+                    raise AssertionError("Row lock failed")
+                sql = f"SELECT pvz.confirm_issue('{item}', '{item}');"
+                with subprocess.Popen(args + ["-c", sql], stdout=subprocess.PIPE,
+                                      env=dict(env, PGAPPNAME=item), **PSQL_IO) as waiter:
+                    try:
+                        stop = time.monotonic() + 10
+                        observed = False
+                        while True:
+                            result = query(
+                                "SELECT storage_deadline > clock_timestamp(), EXISTS ("
+                                "SELECT FROM pg_stat_activity WHERE "
+                                f"application_name='{item}' AND cardinality(pg_blocking_pids(pid))>0) "
+                                f"FROM pvz.shipment WHERE shipment_number='{item}'")
+                            if waiter.poll() is not None or time.monotonic() > stop:
+                                raise RuntimeError("Could not observe lock across deadline")
+                            if result == "t|t":
+                                observed = True
+                            if result == "f|t":
+                                if not observed:
+                                    raise RuntimeError("Wait not observed before deadline")
+                                break
+                            time.sleep(0.15)
+                        holder.communicate("COMMIT;\n", timeout=10)
+                        out, _ = waiter.communicate(timeout=10)
+                        if holder.returncode or waiter.returncode or out.strip() != "f":
+                            raise AssertionError("Expected refusal after waiting")
+                    finally:
+                        if waiter.poll() is None:
+                            waiter.kill()
+            finally:
+                if holder.poll() is None:
+                    holder.kill()
+        state = query(f"SELECT status,cell_code FROM pvz.shipment WHERE shipment_number='{item}'")
+        log = query(f"SELECT kind FROM pvz.shipment_operation WHERE shipment_number='{item}' ORDER BY operation_id")
+        if state != "waiting|A-01" or log.splitlines() != ["receipt", "placement"]:
+            raise AssertionError((state, log))
+        print("DB-08 [OK]: expired during lock wait; false; waiting|A-01; receipt, placement")
+    finally:
+        query(f"BEGIN; DELETE FROM pvz.shipment_operation WHERE shipment_number='{item}'; "
+              f"DELETE FROM pvz.shipment WHERE shipment_number='{item}'; COMMIT;")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Check concurrent operations in the prepared PostgreSQL database.")
     parser.add_argument("database", help="Database name, for example pvz_practice.")
@@ -88,6 +150,7 @@ if __name__ == "__main__":
 
         for pair in [("issue", "issue"), ("issue", "prepare_return"), ("prepare_return", "issue")]:
             verify(args, env, *pair)
+        verify_deadline(args, env)
     except subprocess.CalledProcessError as error:
         raise SystemExit(error.stderr.strip() or f"psql exited with status {error.returncode}.")
     except subprocess.TimeoutExpired:
